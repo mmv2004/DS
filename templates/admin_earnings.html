@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4"><h2>Заработок мастеров</h2>
+<div class="btn-group">
+    <a href="?period=day" class="btn btn-outline-light {% if period == 'day' %}active{% endif %}">День</a>
+    <a href="?period=week" class="btn btn-outline-light {% if period == 'week' %}active{% endif %}">Неделя</a>
+    <a href="?period=month" class="btn btn-outline-light {% if period == 'month' %}active{% endif %}">Месяц</a>
+</div></div>
+<div class="card"><div class="table-responsive"><table class="table table-dark table-hover mb-0">
+<thead><tr><th>Мастер</th><th>Работ</th><th>Выручка</th><th>К выплате</th><th>Действие</th></tr></thead>
+<tbody>
+{% for s in master_stats %}
+<tr>
+    <td>{{ s.master.profile.full_name }}</td><td>{{ s.count }}</td><td>{{ s.revenue }} ₽</td>
+    <td class="text-success">{{ s.earnings|floatformat:2 }} ₽</td>
+    <td>{% if s.revenue > 0 %}<button class="btn btn-sm btn-primary payout-btn" data-id="{{s.master.id}}">Выплатить</button>{% else %}-{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div></div>
+
+<script>
+document.querySelectorAll('.payout-btn').forEach(btn => {
+    btn.onclick = function() {
+        if(confirm('Подтверждаете выплату? Данные о задолженности будут обнулены.')) {
+            fetch(`/masters/${this.dataset.id}/payout/`, {
+                method: 'POST',
+                headers: {'X-CSRFToken': '{{csrf_token}}'}
+            }).then(r => r.ok && location.reload());
+        }
+    }
+});
+</script>
+{% endblock %}

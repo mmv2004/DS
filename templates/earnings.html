@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% load custom_filters %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4"><h2>Мой заработок</h2>
+<div class="btn-group">
+    <a href="?period=day" class="btn btn-outline-light {% if period == 'day' %}active{% endif %}">День</a>
+    <a href="?period=week" class="btn btn-outline-light {% if period == 'week' %}active{% endif %}">Неделя</a>
+    <a href="?period=month" class="btn btn-outline-light {% if period == 'month' %}active{% endif %}">Месяц</a>
+</div></div>
+<div class="row mb-4">
+    <div class="col-md-6"><div class="card p-4"><h5 class="text-secondary">Доступно к выплате</h5><h2>{{ total_revenue }} ₽</h2></div></div>
+    <div class="col-md-6"><div class="card p-4"><h5 class="text-secondary">Ваш доход ({{ user.profile.commission_rate }}%)</h5><h2 class="text-success">{{ earnings|floatformat:2 }} ₽</h2></div></div>
+</div>
+
+{% if chart_data %}
+<div class="card mb-4"><div class="card-body"><h5>Динамика дохода (руб)</h5>
+<div class="d-flex align-items-end gap-2 px-3 pt-4" style="height:200px; border-bottom: 1px solid #333; border-left: 1px solid #333">
+{% for d in chart_data %}
+    <div class="d-flex flex-column align-items-center flex-grow-1" style="height: 100%">
+        <div class="text-secondary small mb-1">{{d.earned|floatformat:0}}</div>
+        <div class="bg-primary w-100" style="height:{% widthratio d.earned 5000 100 %}%" title="{{d.label}}: {{d.earned}} ₽"></div>
+        <div class="text-secondary small mt-2" style="font-size: 10px">{{d.label}}</div>
+    </div>
+{% endfor %}
+</div></div></div>
+{% endif %}
+
+<div class="card"><div class="table-responsive"><table class="table table-dark table-sm mb-0">
+<thead><tr><th>Дата</th><th>Авто</th><th>Услуга</th><th>Цена</th><th>Доход</th><th>Статус</th></tr></thead>
+<tbody>{% for j in jobs %}<tr><td>{{j.completion_date|date:"d.m"}}</td><td>{{j.car.plate_number}}</td><td>{{j.service.name}}</td><td>{{j.actual_price}}</td><td class="text-success">+{{ j.actual_price|multiply:user.profile.commission_rate|divide:100 }}</td><td>{% if j.is_paid %}<span class="badge bg-secondary">Выплачено</span>{% else %}<span class="badge bg-warning text-dark">Ожидает</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

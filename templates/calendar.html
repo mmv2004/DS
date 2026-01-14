@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% load custom_filters %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4"><h2>Календарь</h2>
+<div class="btn-group">
+    {% if user.profile.role == 'master' %}
+    <a href="?all=0" class="btn btn-outline-light {% if not show_all %}active{% endif %}">Мои</a>
+    <a href="?all=1" class="btn btn-outline-light {% if show_all %}active{% endif %}">Все</a>
+    {% endif %}
+</div></div>
+<div class="row">
+{% for j in jobs %}<div class="col-md-4 mb-4"><div class="card h-100"><div class="card-body">
+<div class="d-flex justify-content-between mb-2"><h5>{{ j.car.plate_number }}</h5><span class="badge {% if j.status == 'completed' %}bg-success{% elif j.status == 'in_progress' %}bg-warning{% else %}bg-info{% endif %}">{{ j.get_status_display }}</span></div>
+<p class="card-text small"><strong>{{ j.service.name }} ({{ j.actual_price }} ₽)</strong><br>{{ j.scheduled_date|date:"d.m H:i" }}<br>{{ j.master.profile.full_name }}
+{% if user.profile.role == 'master' and j.master == user %}<br><span class="text-success">Ваш доход: {{ j.actual_price|multiply:user.profile.commission_rate|divide:100 }} ₽</span>{% endif %}</p>
+<button class="btn btn-sm btn-outline-secondary w-100 mb-2" data-bs-toggle="collapse" data-bs-target="#c{{j.pk}}">Коммент</button>
+<div class="collapse mb-2" id="c{{j.pk}}"><div class="p-2 bg-dark rounded small">{{ j.comments|default:"-" }}</div></div>
+{% if j.master == user and j.status != 'completed' %}
+<button class="btn btn-sm btn-primary w-100 update-status" 
+        data-pk="{{j.pk}}" 
+        data-status="{% if j.status == 'scheduled' %}in_progress{% else %}completed{% endif %}"
+        data-msg="{% if j.status == 'scheduled' %}Взять в работу?{% else %}Завершить выполнение?{% endif %}">
+{% if j.status == 'scheduled' %}В работу{% else %}Завершить{% endif %}</button>{% endif %}
+</div></div></div>{% endfor %}</div>
+<script>
+document.querySelectorAll('.update-status').forEach(b => b.onclick = function() {
+    if (confirm(this.dataset.msg)) {
+        fetch(`/job/${this.dataset.pk}/status/`, {
+            method:'POST', 
+            headers:{'X-CSRFToken':'{{csrf_token}}','Content-Type':'application/x-www-form-urlencoded'}, 
+            body:`status=${this.dataset.status}`
+        }).then(r => r.ok && location.reload());
+    }
+});
+</script>
+{% endblock %}

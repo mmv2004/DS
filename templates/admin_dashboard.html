@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Панель администратора</h2>
+    <div class="gap-2 d-flex">
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createJobModal">Запись</button>
+        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#masterModal">Сотрудники</button>
+    </div>
+</div>
+
+{% if messages %}
+    {% for m in messages %}
+        <div class="alert {% if m.tags == 'error' %}alert-danger{% else %}alert-success{% endif %} alert-dismissible fade show">
+            {{m}}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+{% endif %}
+
+<div id="alertContainer"></div>
+
+<div class="row mb-4">
+    <div class="col-md-3"><div class="card p-3 text-center"><h6 class="text-secondary">Заказы</h6><h3>{{ jobs.count }}</h3></div></div>
+    <div class="col-md-3"><div class="card p-3 text-center"><h6 class="text-secondary">В работе</h6><h3 class="text-warning">{{ jobs_in_progress.count }}</h3></div></div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-dark table-hover mb-0">
+            <thead><tr><th>Дата</th><th>Авто</th><th>Клиент</th><th>Услуга</th><th>Мастер</th><th>Цена</th><th>Статус</th><th></th></tr></thead>
+            <tbody>
+                {% for j in jobs %}
+                <tr>
+                    <td>{{ j.scheduled_date|date:"d.m H:i" }}</td>
+                    <td>{{ j.car.plate_number }}</td>
+                    <td>{{ j.car.owner_name|default:"-" }}</td>
+                    <td>{{ j.service.name }}</td>
+                    <td>{{ j.master.profile.full_name }}</td>
+                    <td>{{ j.actual_price }} ₽</td>
+                    <td><span class="badge {% if j.status == 'completed' %}bg-success{% elif j.status == 'in_progress' %}bg-warning{% else %}bg-info{% endif %}">{{ j.get_status_display }}</span></td>
+                    <td>
+                        {% if j.status == 'scheduled' %}
+                            <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#editJobModal{{ j.pk }}">✎</button>
+                        {% else %}
+                            <button class="btn btn-sm btn-outline-light disabled" title="Нельзя редактировать в текущем статусе" disabled>✎</button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% if j.status == 'scheduled' %}
+                <div class="modal fade job-modal" id="editJobModal{{ j.pk }}" tabindex="-1"><div class="modal-dialog"><div class="modal-content bg-dark text-white">
+                    <form action="{% url 'job_edit' j.pk %}" method="post" class="ajax-form">{% csrf_token %}
+                        <div class="modal-header"><h5>Редактировать</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+                        <div class="modal-body">
+                            <div class="alert alert-danger d-none modal-error"></div>
+                            <label class="form-label small text-secondary">Авто</label>
+                            <select name="car" class="form-select mb-2" required>{% for c in cars %}<option value="{{c.id}}" {% if j.car_id == c.id %}selected{% endif %}>{{c.plate_number}}</option>{% endfor %}</select>
+                            <label class="form-label small text-secondary">Услуга</label>
+                            <select name="service" class="form-select mb-2 service-select" required>{% for s in services %}<option value="{{s.id}}" data-price="{{s.base_price}}" {% if j.service_id == s.id %}selected{% endif %}>{{s.name}}</option>{% endfor %}</select>
+                            <label class="form-label small text-secondary">Мастер</label>
+                            <select name="master" class="form-select mb-2" required>{% for m in masters %}<option value="{{m.id}}" {% if j.master_id == m.id %}selected{% endif %}>{{m.profile.full_name}}</option>{% endfor %}</select>
+                            <label class="form-label small text-secondary">Статус</label>
+                            <select name="status" class="form-select mb-2">{% for k,v in j.STATUS_CHOICES %}<option value="{{k}}" {% if j.status == k %}selected{% endif %}>{{v}}</option>{% endfor %}</select>
+                            <label class="form-label small text-secondary">Дата</label>
+                            <input type="datetime-local" name="scheduled_date" class="form-control mb-2" value="{{ j.scheduled_date|date:'Y-m-d\TH:i' }}" required>
+                            <label class="form-label small text-secondary">Цена</label>
+                            <input type="number" name="actual_price" class="form-control mb-2 price-input" value="{{ j.actual_price }}" required>
+                            <label class="form-label small text-secondary">Коммент</label>
+                            <textarea name="comments" class="form-control mb-2">{{ j.comments }}</textarea>
+                        </div>
+                        <div class="modal-footer"><button type="submit" class="btn btn-primary">Сохранить</button></div>
+                    </form>
+                </div></div></div>
+                {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade job-modal" id="createJobModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content bg-dark text-white">
+    <form action="{% url 'job_create' %}" method="post" class="ajax-form">{% csrf_token %}
+        <div class="modal-header"><h5>Новая запись</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="alert alert-danger d-none modal-error"></div>
+            <label class="form-label small text-secondary">Авто</label>
+            <select name="car" class="form-select mb-2" required>
+                {% if not cars %}<option value="">Нет авто в базе</option>{% endif %}
+                {% for c in cars %}<option value="{{c.id}}">{{c.plate_number}} ({{c.model}})</option>{% endfor %}
+            </select>
+            <label class="form-label small text-secondary">Услуга</label>
+            <select name="service" class="form-select mb-2 service-select" required>
+                {% if not services %}<option value="">Нет услуг в базе</option>{% endif %}
+                {% for s in services %}<option value="{{s.id}}" data-price="{{s.base_price}}">{{s.name}}</option>{% endfor %}
+            </select>
+            <label class="form-label small text-secondary">Мастер</label>
+            <select name="master" class="form-select mb-2" required>
+                {% if not masters %}<option value="">Нет мастеров</option>{% endif %}
+                {% for m in masters %}<option value="{{m.id}}">{{m.profile.full_name}}</option>{% endfor %}
+            </select>
+            <label class="form-label small text-secondary">Дата</label>
+            <input type="datetime-local" name="scheduled_date" class="form-control mb-2" required>
+            <label class="form-label small text-secondary">Цена</label>
+            <input type="number" name="actual_price" class="form-control mb-2 price-input" placeholder="Цена" required>
+            <label class="form-label small text-secondary">Коммент</label>
+            <textarea name="comments" class="form-control mb-2" placeholder="Коммент"></textarea>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Создать</button></div>
+    </form>
+</div></div></div>
+
+<div class="modal fade" id="masterModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content bg-dark text-white">
+    <div class="modal-header"><h5>Сотрудники</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <form action="{% url 'master_manage' %}" method="post" class="mb-4">{% csrf_token %}
+            <div class="row g-2">
+                <div class="col"><input name="username" class="form-control" placeholder="Логин" required></div>
+                <div class="col"><input name="password" class="form-control" placeholder="Пароль" required></div>
+                <div class="col"><input name="full_name" class="form-control" placeholder="ФИО" required></div>
+                <div class="col"><input name="commission_rate" type="number" class="form-control" placeholder="%" required></div>
+                <div class="col-auto"><button type="submit" class="btn btn-primary">+</button></div>
+            </div>
+        </form>
+        <table class="table table-dark table-sm"><thead><tr><th>Имя</th><th>%</th><th>Логин</th><th></th></tr></thead><tbody>
+            {% for m in masters %}
+            <tr>
+                <td>{{m.profile.full_name}}</td><td>{{m.profile.commission_rate}}%</td><td>{{m.username}}</td>
+                <td class="text-end"><button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#editMaster{{m.pk}}">✎</button></td>
+            </tr>
+            {% endfor %}
+        </tbody></table>
+    </div>
+</div></div></div>
+
+{% for m in masters %}
+<div class="modal fade" id="editMaster{{m.pk}}" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content bg-dark text-white">
+    <form action="{% url 'master_edit' m.pk %}" method="post">{% csrf_token %}
+        <div class="modal-header"><h5>Редактировать сотрудника</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <label class="form-label small text-secondary">Логин</label>
+            <input name="username" class="form-control mb-2" value="{{m.username}}">
+            <label class="form-label small text-secondary">Новый пароль (пусто - не менять)</label>
+            <input name="password" type="password" class="form-control mb-2" placeholder="Новый пароль">
+            <label class="form-label small text-secondary">ФИО</label>
+            <input name="full_name" class="form-control mb-2" value="{{m.profile.full_name}}">
+            <label class="form-label small text-secondary">Комиссия (%)</label>
+            <input name="commission_rate" type="number" class="form-control mb-2" value="{{m.profile.commission_rate}}">
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Сохранить</button></div>
+    </form>
+</div></div></div>
+{% endfor %}
+
+<script>
+document.querySelectorAll('.ajax-form').forEach(form => {
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const errorDiv = form.querySelector('.modal-error');
+        errorDiv.classList.add('d-none');
+        
+        const res = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        
+        if (res.ok) {
+            location.reload();
+        } else {
+            const data = await res.json();
+            errorDiv.textContent = data.message || 'Ошибка сервера';
+            errorDiv.classList.remove('d-none');
+        }
+    };
+});
+
+document.querySelectorAll('.service-select').forEach(sel => {
+    const updatePrice = () => {
+        const price = sel.options[sel.selectedIndex]?.dataset.price;
+        const input = sel.closest('.modal-body').querySelector('.price-input');
+        if (price) input.value = price;
+    };
+    sel.onchange = updatePrice;
+    // Initial update if something is selected
+    if(sel.selectedIndex >= 0) updatePrice();
+});
+</script>
+{% endblock %}
