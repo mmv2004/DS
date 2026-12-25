@@ -45,40 +45,33 @@ def earnings_view(request):
     except UserProfile.DoesNotExist:
         is_admin = request.user.is_staff
 
+    period = request.GET.get('period', 'month')
+    midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == 'day':
+        start_date = midnight
+    elif period == 'week':
+        start_date = midnight - timedelta(days=midnight.weekday())
+    else:
+        start_date = midnight.replace(day=1)
+
     if is_admin:
-        masters = User.objects.filter(profile__role='master').select_related('profile')
-        period = request.GET.get('period', 'month')
-        now = timezone.now()
-        if period == 'day':
-            start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        elif period == 'week':
-            start_date = now - timedelta(days=now.weekday())
-        else:
-            start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            
-        master_stats = []
-        for m in masters:
-            m_jobs = Job.objects.filter(master=m, status='completed', is_paid=False, scheduled_date__gte=start_date)
-            rev = m_jobs.aggregate(Sum('actual_price'))['actual_price__sum'] or 0
-            earn = float(rev) * (m.profile.commission_rate / 100)
-            master_stats.append({
-                'master': m,
-                'revenue': rev,
-                'earnings': earn,
-                'count': m_jobs.count()
-            })
+        unpaid = Q(jobs__status='completed', jobs__is_paid=False,
+                   jobs__scheduled_date__gte=start_date)
+        masters = (
+            User.objects.filter(profile__role='master')
+            .select_related('profile')
+            .annotate(revenue=Sum('jobs__actual_price', filter=unpaid, default=0),
+                      job_count=Count('jobs', filter=unpaid))
+            .order_by('pk')
+        )
+        master_stats = [
+            {'master': m, 'revenue': m.revenue,
+             'earnings': m.revenue * m.profile.commission_rate / 100,
+             'count': m.job_count}
+            for m in masters
+        ]
         return render(request, 'admin_earnings.html', {'master_stats': master_stats, 'period': period})
 
-    # Master view
-    period = request.GET.get('period', 'month')
-    now = timezone.now()
-    if period == 'day':
-        start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    elif period == 'week':
-        start_date = now - timedelta(days=now.weekday())
-    else:
-        start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    
     jobs = Job.objects.filter(master=request.user, status='completed', scheduled_date__gte=start_date).select_related('car', 'service')
     total_revenue = jobs.filter(is_paid=False).aggregate(Sum('actual_price'))['actual_price__sum'] or 0
     
@@ -93,7 +86,7 @@ def earnings_view(request):
     chart_data = []
     for j in jobs.order_by('completion_date'):
         chart_data.append({
-            'label': j.completion_date.strftime('%d.%m'),
+            'label': (j.completion_date or j.scheduled_date).strftime('%d.%m'),
             'value': j.actual_price,
             'earned': float(j.actual_price) * (rate/100)
         })
